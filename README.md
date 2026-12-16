@@ -22,32 +22,39 @@ Two files per brand:
 
 ## Usage
 
-**Agent system prompt** — paste at session start:
+### Agent system prompt
+
+Fill in the brackets before starting a session. The last four fields are
+optional. Omit each line whose value is absent or empty. If there is no
+`audience` object, skip the entire audience line.
 
 ```text
-You are working on behalf of [brand.brand].
-Brand voice: [brand.voice.tone joined with commas]. Avoid: [brand.voice.avoid joined with commas].
-Examples of on-brand copy: [brand.voice.examples joined with newlines]
-Primary color: [brand.colors.primary.hex] ([brand.colors.primary.usage])
-Audience: [brand.audience.primary]
-Restrictions: [brand.restrictions joined with newlines]
-Apply this brand context to all outputs.
+Apply the following guidance to all work for [brand.brand].
+Write in a [brand.voice.tone joined with commas] voice.
+Avoid [brand.voice.avoid joined with commas].
+Use [brand.colors.primary.hex] as the primary color.
+Use that color for [brand.colors.primary.usage if present].
+Write for [brand.audience.primary if audience is present].
+Model the copy on [brand.voice.examples joined with newlines if present].
+Observe [brand.restrictions joined with newlines if present].
 ```
 
-> **Note:** `voice.examples`, `audience`, and `restrictions` are optional fields. Guard against missing keys before interpolating — a schema-valid `brand.json` may not include them.
+### Python example
 
-Or load programmatically:
+Use empty strings for missing text and empty lists for missing collections.
 
 ```python
 import json
 
-with open("brand.json") as f:
+with open("brand.json", encoding="utf-8") as f:
     brand = json.load(f)
 
 primary_color = brand["colors"]["primary"]["hex"]
+primary_usage = brand["colors"]["primary"].get("usage", "")
 voice_tone = brand["voice"]["tone"]
-voice_examples = brand["voice"]["examples"]
-audience = brand["audience"]["primary"]
+voice_examples = brand["voice"].get("examples", [])
+audience = brand.get("audience", {}).get("primary", "")
+restrictions = brand.get("restrictions", [])
 ```
 
 **Keeping files in sync:** `brand.json` is the source of truth. `brand-guide.md` is a human-readable companion — update both when you change either.
@@ -88,11 +95,23 @@ audience = brand["audience"]["primary"]
 
 ## Validation
 
-Validate any `brand.json` against the included `schema.json`:
+Install the pinned validator in a Python virtual environment with
+`python3 -m pip install -r requirements-dev.txt`. It supports JSON Schema
+Draft 2020-12 and checks calendar dates by default.
+
+Run the following checks offline from the repository root. The first command
+checks the schema itself. The second validates the full template and the
+minimal example with just the required fields. Substitute your own file to validate a guide.
 
 ```bash
-npx ajv-cli validate --spec=draft2020 -s schema.json -d brand.json
+check-jsonschema --no-cache --check-metaschema schema.json
+check-jsonschema --no-cache --schemafile schema.json brand.json examples/minimal.json
+python3 -B -m unittest discover -s tests -v
 ```
+
+The tests run the Python example with optional fields omitted and require
+validation to reject invalid dates, missing background colors and empty
+typography.
 
 ## File structure
 
