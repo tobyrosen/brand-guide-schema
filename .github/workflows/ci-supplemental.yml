@@ -10,6 +10,20 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install -r requirements-dev.txt
+      - run: check-jsonschema --no-cache --check-metaschema schema.json
+      - run: check-jsonschema --no-cache --schemafile schema.json brand.json examples/minimal.json
+      - run: python3 -B -m unittest discover -s tests -v
+
   # The shared workflow treats formatting and the full hook suite as advisory.
   pre-commit:
     runs-on: ubuntu-latest

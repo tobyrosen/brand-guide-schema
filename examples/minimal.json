@@ -1,0 +1,14 @@
+{
+  "brand": "Example Studio",
+  "website": "example.com",
+  "category": "Design",
+  "last_updated": "2024-02-29",
+  "positioning": { "statement": "We design signage for public libraries." },
+  "markets": ["Libraries"],
+  "colors": {
+    "primary": { "hex": "#123456" },
+    "background": { "hex": "#ffffff" }
+  },
+  "typography": { "body": { "stack": "system-ui, sans-serif" } },
+  "voice": { "tone": ["clear"], "avoid": ["jargon"] }
+}
