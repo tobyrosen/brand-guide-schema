@@ -2,6 +2,7 @@
 
 import json
 import re
+import runpy
 import shutil
 import subprocess
 import unittest
@@ -12,6 +13,7 @@ from unittest.mock import mock_open
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 EXAMPLE = README.split("```python\n", 1)[1].split("\n```", 1)[0]
+EXAMPLE_PATH = ROOT / "examples" / "read_brand.py"
 
 
 def read_guide(name):
@@ -113,6 +115,7 @@ class BrandTests(unittest.TestCase):
                 "json",
                 "-",
             ],
+            check=False,  # Invalid guides must exit with status 1.
             cwd=ROOT,
             input=json.dumps(self.guide),
             capture_output=True,
@@ -127,9 +130,11 @@ class BrandTests(unittest.TestCase):
 
     def read_example(self):
         self.validate()
-        # Run the documented snippet with an in-memory brand.json.
-        namespace = {"open": mock_open(read_data=json.dumps(self.guide))}
-        exec(EXAMPLE, namespace)
+        self.assertEqual(EXAMPLE, EXAMPLE_PATH.read_text(encoding="utf-8").rstrip())
+        namespace = runpy.run_path(
+            str(EXAMPLE_PATH),
+            init_globals={"open": mock_open(read_data=json.dumps(self.guide))},
+        )
         self.assertEqual(
             namespace["primary_color"], self.guide["colors"]["primary"]["hex"]
         )
