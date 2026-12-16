@@ -1,3 +1,5 @@
 check-jsonschema==0.39.0
 # Pin check-jsonschema's HTTP dependency for PYSEC-2026-2275.
 requests==2.33.0
+certifi==2026.10.18
+idna==3.15
