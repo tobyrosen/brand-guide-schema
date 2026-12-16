@@ -1,3 +1,4 @@
+# fleet-ci: allow-hosted
 name: CI supplemental
 
 on:

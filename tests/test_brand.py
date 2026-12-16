@@ -1,8 +1,11 @@
 """Validate local guides and exercise the README code on the same inputs."""
 
 import json
+import re
+import shutil
 import subprocess
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import mock_open
 
@@ -15,11 +18,91 @@ def read_guide(name):
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
 
 
+SCHEMA = read_guide("schema.json")
+TYPES = {
+    "object": dict,
+    "array": list,
+    "string": str,
+    "integer": int,
+    "boolean": bool,
+}
+
+
+def error_paths(value, schema, path="$"):
+    """Apply the keywords used by schema.json in the dependency-free CI job."""
+    unsupported = schema.keys() - {
+        "$schema",
+        "$id",
+        "title",
+        "description",
+        "type",
+        "enum",
+        "pattern",
+        "format",
+        "required",
+        "properties",
+        "additionalProperties",
+        "minProperties",
+        "items",
+        "minItems",
+    }
+    if unsupported or schema.get("format") not in (None, "date"):
+        raise ValueError(f"Unsupported schema rule at {path}: {schema}")
+
+    expected = TYPES[schema["type"]]
+    # JSON integers include integral floats, but never booleans.
+    if expected is int and isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if type(value) is not expected:
+        yield path
+        return
+
+    if "enum" in schema and value not in schema["enum"]:
+        yield path
+    if isinstance(value, str):
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            yield path
+        if schema.get("format") == "date":
+            try:
+                canonical = date.fromisoformat(value).isoformat()
+            except ValueError:
+                canonical = None
+            if value != canonical:
+                yield path
+    elif isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            yield path
+        for index, item in enumerate(value):
+            yield from error_paths(item, schema["items"], f"{path}[{index}]")
+    elif isinstance(value, dict):
+        if len(value) < schema.get("minProperties", 0):
+            yield path
+        for key in schema.get("required", []):
+            if key not in value:
+                yield path
+        properties = schema.get("properties", {})
+        extra = schema.get("additionalProperties", True)
+        if extra is False and value.keys() - properties.keys():
+            yield path
+        for key, item in value.items():
+            rule = properties.get(key, extra)
+            if isinstance(rule, dict):
+                yield from error_paths(item, rule, f"{path}.{key}")
+
+
 class BrandTests(unittest.TestCase):
     def setUp(self):
         self.guide = read_guide("brand.json")
 
     def validate(self, error_path=None):
+        expected_paths = [] if error_path is None else [error_path]
+        self.assertEqual(list(error_paths(self.guide, SCHEMA)), expected_paths)
+
+        # Supplemental CI installs the pinned CLI and checks the same cases.
+        if shutil.which("check-jsonschema"):
+            self.validate_with_cli(expected_paths)
+
+    def validate_with_cli(self, expected_paths):
         result = subprocess.run(
             [
                 "check-jsonschema",
@@ -35,12 +118,11 @@ class BrandTests(unittest.TestCase):
             capture_output=True,
             text=True,
         )
-        expected_status = 0 if error_path is None else 1
+        expected_status = 1 if expected_paths else 0
         self.assertEqual(
             result.returncode, expected_status, result.stderr or result.stdout
         )
         errors = json.loads(result.stdout)["errors"]
-        expected_paths = [] if error_path is None else [error_path]
         self.assertEqual([e["path"] for e in errors], expected_paths)
 
     def read_example(self):
